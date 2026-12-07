@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo Isolada — Bloco 4 (CPU, Benchmark e Contraste)</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 24px;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    section {
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 20px;
+      background: #1e293b;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    canvas {
+      border: 1px solid #475569;
+      max-width: 100%;
+      height: auto;
+      background: #020617;
+    }
+    pre {
+      background: #020617;
+      padding: 12px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 0.85em;
+    }
+  </style>
+</head>
+<body>
+  <h1>Demo Isolada — Métricas (cpuPath.js, benchmark.js, contrastRecovery.js)</h1>
+
+  <section>
+    <h2>1. Caminho CPU (cpuPath.js)</h2>
+    <p style="font-size: 0.9em; color: #cbd5e1;">
+      Limitação do modo CPU: renderização em painel único sem divisor interativo.
+    </p>
+    <div class="row">
+      <select id="filterSelect">
+        <option value="simulate">simulate</option>
+        <option value="daltonize">daltonize</option>
+        <option value="simulate+blur">simulate+blur</option>
+      </select>
+      <button id="btnRunFilter" type="button">Aplicar Filtro na CPU</button>
+    </div>
+    <canvas id="outCanvas" width="640" height="360"></canvas>
+  </section>
+
+  <section>
+    <h2>2. Benchmark e CSV (benchmark.js + csvExport.js)</h2>
+    <div id="benchContainer"></div>
+  </section>
+
+  <section>
+    <h2>3. Recuperação de Contraste CIELAB (contrastRecovery.js)</h2>
+    <button id="btnContrast" type="button">Calcular Recuperação de Contraste</button>
+    <pre id="contrastOut"></pre>
+  </section>
+
+  <script type="module">
+    import { createCpuPath } from './cpuPath.js';
+    import { runBenchmark, createBenchmarkPanel } from './benchmark.js';
+    import { computeContrastRecovery } from './contrastRecovery.js';
+    import { mockFilters, createMockBackends } from './mocks.js';
+
+    // Fonte sintética para teste isolado do cpuPath
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = 640;
+    srcCanvas.height = 360;
+    const sctx = srcCanvas.getContext('2d');
+    sctx.fillStyle = '#dc2626';
+    sctx.fillRect(0, 0, 213, 360);
+    sctx.fillStyle = '#16a34a';
+    sctx.fillRect(213, 0, 214, 360);
+    sctx.fillStyle = '#2563eb';
+    sctx.fillRect(427, 0, 213, 360);
+
+    const outCanvas = document.getElementById('outCanvas');
+    const cpuPath = createCpuPath({ filters: mockFilters, outCanvas });
+    cpuPath.setSize(640, 360);
+    cpuPath.setSource(srcCanvas);
+    cpuPath.runFilter('simulate', { deficiency: 'deutan', severity: 1.0 });
+
+    document.getElementById('btnRunFilter').addEventListener('click', () => {
+      const f = document.getElementById('filterSelect').value;
+      cpuPath.runFilter(f, { deficiency: 'deutan', severity: 1.0, radius: 1.0 });
+    });
+
+    const backends = createMockBackends();
+    createBenchmarkPanel({
+      container: document.getElementById('benchContainer'),
+      run: (opts) =>
+        runBenchmark({
+          backends,
+          resolutions: [[1280, 720]],
+          filters: ['simulate', 'daltonize'],
+          frames: 20,
+          warmup: 5,
+          repeats: 1,
+          ...opts,
+        }),
+    });
+
+    const contrastOut = document.getElementById('contrastOut');
+    document.getElementById('btnContrast').addEventListener('click', () => {
+      const rows = computeContrastRecovery({
+        simulatePixel: (rgb, def, sev) => mockFilters.simulatePixel(rgb, def, sev),
+        daltonizePixel: (rgb, def, sev) => mockFilters.daltonizePixel(rgb, def, sev),
+      });
+      contrastOut.textContent = JSON.stringify(rows, null, 2);
+    });
+  </script>
+</body>
+</html>
