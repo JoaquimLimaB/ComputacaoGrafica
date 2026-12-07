@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "resolutions": {
+    "hd": [
+      1280,
+      720
+    ],
+    "fullhd": [
+      1920,
+      1080
+    ]
+  },
+  "images": [
+    {
+      "name": "grafico_linhas_1280x720.png",
+      "scene": "grafico_linhas",
+      "description": "Gráfico de linhas vermelha, verde e laranja",
+      "resolution": "hd",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "name": "mapa_calor_jet_1280x720.png",
+      "scene": "mapa_calor_jet",
+      "description": "Mapa de calor com escala tipo jet",
+      "resolution": "hd",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "name": "mapa_metro_1280x720.png",
+      "scene": "mapa_metro",
+      "description": "Mapa de metrô fictício com linhas vermelha e verde",
+      "resolution": "hd",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "name": "grafico_barras_1280x720.png",
+      "scene": "grafico_barras",
+      "description": "Gráfico de barras",
+      "resolution": "hd",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "name": "texto_baixo_contraste_1280x720.png",
+      "scene": "texto_baixo_contraste",
+      "description": "Texto pequeno sobre fundo de baixo contraste",
+      "resolution": "hd",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "name": "rampa_rgb_1280x720.png",
+      "scene": "rampa_rgb",
+      "description": "Rampa RGB e escala de cinza",
+      "resolution": "hd",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "name": "grafico_linhas_1920x1080.png",
+      "scene": "grafico_linhas",
+      "description": "Gráfico de linhas vermelha, verde e laranja",
+      "resolution": "fullhd",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "mapa_calor_jet_1920x1080.png",
+      "scene": "mapa_calor_jet",
+      "description": "Mapa de calor com escala tipo jet",
+      "resolution": "fullhd",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "mapa_metro_1920x1080.png",
+      "scene": "mapa_metro",
+      "description": "Mapa de metrô fictício com linhas vermelha e verde",
+      "resolution": "fullhd",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "grafico_barras_1920x1080.png",
+      "scene": "grafico_barras",
+      "description": "Gráfico de barras",
+      "resolution": "fullhd",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "texto_baixo_contraste_1920x1080.png",
+      "scene": "texto_baixo_contraste",
+      "description": "Texto pequeno sobre fundo de baixo contraste",
+      "resolution": "fullhd",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "name": "rampa_rgb_1920x1080.png",
+      "scene": "rampa_rgb",
+      "description": "Rampa RGB e escala de cinza",
+      "resolution": "fullhd",
+      "width": 1920,
+      "height": 1080
+    }
+  ]
+}
