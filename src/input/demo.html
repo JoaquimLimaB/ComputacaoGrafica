@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo Isolada — Bloco 4 (Entrada)</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 24px;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .dropzone {
+      border: 2px dashed #475569;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .dropzone.dragover {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.08);
+    }
+    #status {
+      color: #fbbf24;
+      min-height: 20px;
+      margin-bottom: 12px;
+    }
+    #preview {
+      max-width: 100%;
+      max-height: 480px;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      background: #020617;
+    }
+  </style>
+</head>
+<body>
+  <h1>Demo Isolada — Entrada (webcam.js, imageLoader.js, sourceManager.js)</h1>
+
+  <div class="controls">
+    <button id="btnImage" type="button">Usar Imagem de Teste</button>
+    <button id="btnWebcam" type="button">Usar Webcam</button>
+    <select id="selectImage" aria-label="Selecionar imagem de teste"></select>
+    <input id="fileInput" type="file" accept="image/*" />
+    <button id="btnSampleCenter" type="button">Amostrar Centro (0.5, 0.5)</button>
+  </div>
+
+  <div id="dropzone" class="dropzone">Arraste e solte uma imagem aqui</div>
+  <div id="status"></div>
+  <div id="stage"></div>
+
+  <script type="module">
+    import { createStore } from '../shared/store.js';
+    import { DEFAULT_STATE } from '../shared/constants.js';
+    import { listTestImages } from './imageLoader.js';
+    import { createSourceManager } from './sourceManager.js';
+
+    const store = createStore({ ...DEFAULT_STATE });
+    const stage = document.getElementById('stage');
+    const statusEl = document.getElementById('status');
+    const selectEl = document.getElementById('selectImage');
+    const fileInput = document.getElementById('fileInput');
+    const dropzone = document.getElementById('dropzone');
+
+    function renderElement(el) {
+      stage.innerHTML = '';
+      if (!el) return;
+
+      if (el instanceof HTMLVideoElement) {
+        el.id = 'preview';
+        stage.appendChild(el);
+        return;
+      }
+
+      // Converte ImageBitmap para canvas de visualização na demo
+      const canvas = document.createElement('canvas');
+      canvas.id = 'preview';
+      canvas.width = el.width;
+      canvas.height = el.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(el, 0, 0);
+      stage.appendChild(canvas);
+    }
+
+    const manager = createSourceManager({
+      store,
+      imagesBaseUrl: '../../assets/test-images/',
+      onSource: (el) => {
+        statusEl.textContent = '';
+        renderElement(el);
+      },
+      onError: (msg) => {
+        statusEl.textContent = msg;
+      },
+    });
+
+    const names = await listTestImages('../../assets/test-images/');
+    for (const name of names) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      selectEl.appendChild(opt);
+    }
+    if (store.get().imageName) {
+      selectEl.value = store.get().imageName;
+    }
+
+    document.getElementById('btnImage').addEventListener('click', () => {
+      store.set({ source: 'image', imageFile: null, imageName: selectEl.value || names[0] || null });
+    });
+
+    document.getElementById('btnWebcam').addEventListener('click', () => {
+      store.set({ source: 'webcam' });
+    });
+
+    selectEl.addEventListener('change', () => {
+      store.set({ source: 'image', imageFile: null, imageName: selectEl.value });
+    });
+
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (file) {
+        store.set({ source: 'image', imageFile: file });
+      }
+    });
+
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+
+    dropzone.addEventListener('dragleave', () => {
+      dropzone.classList.remove('dragover');
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) {
+        store.set({ source: 'image', imageFile: file });
+      }
+    });
+
+    document.getElementById('btnSampleCenter').addEventListener('click', () => {
+      const rgb = manager.sampleAt(0.5, 0.5);
+      statusEl.textContent = rgb ? `RGB em (0.5, 0.5): [${rgb.join(', ')}]` : 'Sem pixel disponível no momento.';
+    });
+  </script>
+</body>
+</html>
