@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<title>Bloco 2 — Testes numéricos</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #15181c; color: #eee; margin: 0; padding: 16px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  p.sub { color: #9aa; margin: 0 0 16px; font-size: 13px; }
+  table { border-collapse: collapse; font-size: 12px; width: 100%; margin-bottom: 20px; }
+  th, td { border: 1px solid #333; padding: 4px 8px; text-align: center; }
+  th { background: #22262c; }
+  .pass { color: #7f7; }
+  .fail { color: #f77; font-weight: bold; }
+  .swatch { display: inline-block; width: 14px; height: 14px; vertical-align: middle; border: 1px solid #555; margin-right: 4px; }
+  #summary { font-size: 14px; margin: 12px 0; padding: 10px; border-radius: 6px; }
+  #summary.pass { background: #163a1f; }
+  #summary.fail { background: #3a1616; }
+  canvas { display: none; }
+</style>
+</head>
+<body>
+  <h1>Bloco 2 — Validação numérica (tests.html)</h1>
+  <p class="sub">
+    Casos conhecidos (vermelho, verde, azul, cinza, branco, preto) nas 3 deficiências, comparando
+    o shader GPU (via <code>glHarness.js</code>, o mesmo mini-harness do playground) com o espelho
+    em JavaScript (<code>cpuFilters.js</code>). Tolerância ≤ 2/255 por canal. Também confere que o
+    cinza é preservado pela simulação (as matrizes de deficiência preservam o ponto branco/neutro).
+  </p>
+
+  <div id="summary">rodando…</div>
+  <div id="output"></div>
+
+  <canvas id="scratch" width="4" height="4"></canvas>
+
+<script type="module">
+import { cpuFilters } from './math/cpuFilters.js';
+import { createGL2, fetchText, createProgram, createFullscreenQuad, createTextureFromSource } from './glHarness.js';
+
+const DEFICIENCIES = ['protan', 'deutan', 'tritan'];
+const DEF_INT = { protan: 0, deutan: 1, tritan: 2 };
+
+const TEST_COLORS = {
+  'Vermelho':      [230, 20, 20],
+  'Verde':         [20, 200, 40],
+  'Azul':          [30, 60, 230],
+  'Cinza médio':   [128, 128, 128],
+  'Branco':        [255, 255, 255],
+  'Preto':         [0, 0, 0],
+};
+
+const TOLERANCE = 2; // /255 por canal
+
+function colorDiff(a, b) {
+  return [Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])];
+}
+function maxDiff(d) { return Math.max(d[0], d[1], d[2]); }
+function rgbStr(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
+function cssColor(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
+
+async function gpuRunOnColor(gl, program, color, uniformsFn) {
+  const scratch = document.getElementById('scratch');
+  const ctx = scratch.getContext('2d');
+  ctx.fillStyle = cssColor(color);
+  ctx.fillRect(0, 0, 4, 4);
+  const tex = createTextureFromSource(gl, scratch, { flipY: false });
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, 4, 4);
+  gl.useProgram(program.program);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(program.uniform('u_tex'), 0);
+  uniformsFn(program);
+
+  const quad = gpuRunOnColor._quad || (gpuRunOnColor._quad = createFullscreenQuad(gl));
+  quad.draw();
+
+  const pixels = new Uint8Array(4);
+  gl.readPixels(1, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  gl.deleteTexture(tex);
+  return [pixels[0], pixels[1], pixels[2]];
+}
+
+function row(cells) {
+  const tr = document.createElement('tr');
+  cells.forEach((c) => {
+    const td = document.createElement('td');
+    if (typeof c === 'object' && c.html) td.innerHTML = c.html;
+    else td.textContent = c;
+    tr.appendChild(td);
+  });
+  return tr;
+}
+
+async function main() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 4; canvas.height = 4;
+  const gl = createGL2(canvas);
+
+  const [vert, simulateSrc, daltonizeSrc] = await Promise.all([
+    fetchText('./shaders/fullscreen.vert'),
+    fetchText('./shaders/simulate.frag'),
+    fetchText('./shaders/daltonize.frag'),
+  ]);
+  const progSimulate = createProgram(gl, vert, simulateSrc);
+  const progDaltonize = createProgram(gl, vert, daltonizeSrc);
+
+  const output = document.getElementById('output');
+  let totalChecks = 0, totalPass = 0;
+
+  // --- tabela 1: equivalência GPU x CPU (simulate + daltonize) ---
+  const table1 = document.createElement('table');
+  table1.appendChild(row(['Cor', 'Deficiência', 'CPU simulate', 'GPU simulate', 'Δ máx', 'OK?',
+                          'CPU daltonize', 'GPU daltonize', 'Δ máx', 'OK?']));
+
+  for (const [label, color] of Object.entries(TEST_COLORS)) {
+    for (const def of DEFICIENCIES) {
+      const cpuSim = cpuFilters.simulatePixel(color, def, 1.0);
+      const gpuSim = await gpuRunOnColor(gl, progSimulate, color, (p) => {
+        gl.uniform1i(p.uniform('u_deficiency'), DEF_INT[def]);
+        gl.uniform1f(p.uniform('u_severity'), 1.0);
+      });
+      const dSim = colorDiff(cpuSim, gpuSim);
+      const okSim = maxDiff(dSim) <= TOLERANCE;
+
+      const cpuDal = cpuFilters.daltonizePixel(color, def, 1.0);
+      const gpuDal = await gpuRunOnColor(gl, progDaltonize, color, (p) => {
+        gl.uniform1i(p.uniform('u_deficiency'), DEF_INT[def]);
+        gl.uniform1f(p.uniform('u_severity'), 1.0);
+      });
+      const dDal = colorDiff(cpuDal, gpuDal);
+      const okDal = maxDiff(dDal) <= TOLERANCE;
+
+      totalChecks += 2;
+      if (okSim) totalPass++;
+      if (okDal) totalPass++;
+
+      table1.appendChild(row([
+        { html: `<span class="swatch" style="background:${cssColor(color)}"></span>${label}` },
+        def,
+        rgbStr(cpuSim), rgbStr(gpuSim), maxDiff(dSim).toFixed(1),
+        { html: okSim ? '<span class="pass">OK</span>' : '<span class="fail">FALHOU</span>' },
+        rgbStr(cpuDal), rgbStr(gpuDal), maxDiff(dDal).toFixed(1),
+        { html: okDal ? '<span class="pass">OK</span>' : '<span class="fail">FALHOU</span>' },
+      ]));
+    }
+  }
+  output.appendChild(document.createElement('h3')).textContent = '1. Equivalência GPU × CPU (tolerância ≤ 2/255)';
+  output.appendChild(table1);
+
+  // --- tabela 2: preservação do cinza ---
+  const table2 = document.createElement('table');
+  table2.appendChild(row(['Cinza de entrada', 'Deficiência', 'Simulado (CPU)', 'Δ máx vs. entrada', 'OK? (≤ 3/255)']));
+  const grayLevels = [[32,32,32],[96,96,96],[160,160,160],[224,224,224]];
+  const GRAY_TOLERANCE = 3;
+  for (const gray of grayLevels) {
+    for (const def of DEFICIENCIES) {
+      const sim = cpuFilters.simulatePixel(gray, def, 1.0);
+      const d = maxDiff(colorDiff(gray, sim));
+      const ok = d <= GRAY_TOLERANCE;
+      totalChecks++; if (ok) totalPass++;
+      table2.appendChild(row([
+        rgbStr(gray), def, rgbStr(sim), d.toFixed(1),
+        { html: ok ? '<span class="pass">OK</span>' : '<span class="fail">FALHOU</span>' },
+      ]));
+    }
+  }
+  output.appendChild(document.createElement('h3')).textContent = '2. Preservação do cinza/neutro na simulação';
+  output.appendChild(table2);
+
+  const summary = document.getElementById('summary');
+  const allOk = totalPass === totalChecks;
+  summary.className = allOk ? 'pass' : 'fail';
+  summary.textContent = `${totalPass}/${totalChecks} verificações passaram.` + (allOk ? ' Tudo OK.' : ' Há falhas acima.');
+}
+
+main().catch((err) => {
+  console.error(err);
+  const summary = document.getElementById('summary');
+  summary.className = 'fail';
+  summary.textContent = 'Erro ao rodar os testes: ' + (err && err.message ? err.message : err);
+});
+</script>
+</body>
+</html>
