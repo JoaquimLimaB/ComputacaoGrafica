@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b1220" />
+  <title>Assistente Visual — demonstração do Bloco 3</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0b1220;
+      color: #e2e8f0;
+    }
+
+    body {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 28px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.6rem, 3vw, 2.3rem);
+      letter-spacing: -0.035em;
+    }
+
+    .demo-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+
+    .demo-subtitle {
+      max-width: 720px;
+      margin: 7px 0 0;
+      color: #b6c3d6;
+      line-height: 1.55;
+    }
+
+    .demo-badge {
+      flex: 0 0 auto;
+      border: 1px solid #427c73;
+      border-radius: 999px;
+      padding: 6px 11px;
+      background: #10332f;
+      color: #b4f1e4;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .demo-notice {
+      margin: 0 0 20px;
+      border: 1px solid #755f2d;
+      border-radius: 9px;
+      padding: 11px 14px;
+      background: #282213;
+      color: #f5dfa4;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    .demo-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.75fr) minmax(310px, 0.85fr);
+      align-items: start;
+      gap: 18px;
+    }
+
+    .demo-stage {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #41516a;
+      border-radius: 14px;
+      background: #080e18;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.2);
+    }
+
+    #demoCanvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+    }
+
+    .demo-stage-caption {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-top: 1px solid #334155;
+      color: #b6c3d6;
+      font-size: 0.86rem;
+    }
+
+    .demo-stage-caption strong {
+      color: #e2e8f0;
+    }
+
+    #uiRoot {
+      min-width: 0;
+    }
+
+    .demo-status {
+      min-height: 1.5em;
+      margin: 10px 0 0;
+      color: #b6c3d6;
+      font-size: 0.92rem;
+    }
+
+    .demo-shortcuts {
+      margin: 10px 0 0;
+      color: #aebbd0;
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 900px) {
+      body {
+        padding: 18px;
+      }
+
+      .demo-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 620px) {
+      body {
+        padding: 12px;
+      }
+
+      .demo-header {
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .demo-notice {
+        padding: 10px;
+      }
+
+      .demo-stage-caption {
+        flex-direction: column;
+        gap: 3px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="demo-header">
+    <div>
+      <h1>Assistente Visual</h1>
+      <p class="demo-subtitle">
+        Compare uma cena original, uma simulação de deficiência de visão de cores e uma visualização assistiva.
+        Escolha uma imagem de teste ou abra uma imagem local.
+      </p>
+    </div>
+    <span class="demo-badge">Demonstração isolada · Bloco 3</span>
+  </header>
+  <p class="demo-notice">
+    <strong>Limite desta demonstração:</strong> o preview de cores é uma aproximação 2D para testar a interface.
+    Não representa os filtros GLSL, o desempenho GPU/CPU nem uma avaliação clínica; webcam e processamento real
+    dependem da integração com os outros blocos.
+  </p>
+  <main class="demo-layout">
+    <section>
+      <div class="demo-stage">
+        <canvas id="demoCanvas" width="960" height="540" aria-label="Comparação visual interativa"></canvas>
+        <div class="demo-stage-caption">
+          <strong>Pré-visualização</strong>
+          <span>Arraste os divisores para ajustar as áreas; use as setas quando focados.</span>
+        </div>
+      </div>
+      <p id="demoStatus" class="demo-status" role="status"></p>
+      <p class="demo-shortcuts">
+        Atalhos: 1–3 alternam o tipo de daltonismo · V alterna a visualização · P pausa/retoma ·
+        S salva a captura · F alterna tela cheia.
+      </p>
+    </section>
+    <aside id="uiRoot" aria-label="Configurações do assistente visual"></aside>
+  </main>
+
+  <script type="module">
+    import { DEFAULT_STATE } from '../shared/constants.js';
+    import { createStore } from '../shared/store.js';
+    import { createUI } from './index.js';
+    import { demoServices, drawDemoScene } from './mocks.js';
+
+    const canvas = document.getElementById('demoCanvas');
+    const firstTestImage = demoServices.listTestImages()[0];
+    const store = createStore({ ...DEFAULT_STATE, imageName: firstTestImage });
+    const status = document.getElementById('demoStatus');
+    const ui = createUI({
+      root: document.getElementById('uiRoot'),
+      canvas,
+      store,
+      services: demoServices,
+    });
+
+    let activeBitmap = null;
+    let activeImageKey = null;
+    let renderRequest = 0;
+
+    async function render(state) {
+      const request = ++renderRequest;
+      if (state.source === 'webcam') {
+        drawDemoScene(canvas, state, null);
+        status.textContent = 'A webcam está disponível na aplicação integrada; esta demo isolada usa imagens.';
+        return;
+      }
+
+      const imageFile = state.imageFile;
+      const imageName = state.imageName || firstTestImage;
+      const imageKey = imageFile
+        ? `file:${imageFile.name}:${imageFile.size}:${imageFile.lastModified}`
+        : `test:${imageName}`;
+
+      try {
+        if (imageKey !== activeImageKey) {
+          drawDemoScene(canvas, state, null);
+          const nextBitmap = imageFile
+            ? await createImageBitmap(imageFile)
+            : await createImageBitmap(await fetch(`../../assets/test-images/${encodeURIComponent(imageName)}`)
+              .then((response) => {
+                if (!response.ok) throw new Error(`Não foi possível carregar a imagem (${response.status}).`);
+                return response.blob();
+              }));
+          if (request !== renderRequest) {
+            nextBitmap.close();
+            return;
+          }
+          if (activeBitmap) activeBitmap.close();
+          activeBitmap = nextBitmap;
+          activeImageKey = imageKey;
+        }
+
+        drawDemoScene(canvas, state, activeBitmap);
+        status.textContent = '';
+      } catch (error) {
+        if (request !== renderRequest) return;
+        drawDemoScene(canvas, { ...state, source: 'image' }, null);
+        status.textContent = `Não foi possível exibir a imagem: ${error.message}`;
+      }
+    }
+
+    const unsubscribeDemo = store.subscribe((state) => {
+      void render(state);
+    });
+    void render(store.get());
+
+    let previousFrame = performance.now();
+    let animationFrame;
+    const reportFrame = (now) => {
+      ui.reportFrame(now - previousFrame);
+      previousFrame = now;
+      animationFrame = window.requestAnimationFrame(reportFrame);
+    };
+    animationFrame = window.requestAnimationFrame(reportFrame);
+
+    window.addEventListener('pagehide', () => {
+      renderRequest += 1;
+      window.cancelAnimationFrame(animationFrame);
+      unsubscribeDemo();
+      if (activeBitmap) activeBitmap.close();
+      ui.destroy();
+    }, { once: true });
+  </script>
+</body>
+</html>
