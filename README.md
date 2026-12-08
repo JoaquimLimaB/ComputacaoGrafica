@@ -28,6 +28,7 @@ O sistema captura o fluxo ao vivo da webcam ou imagens estáticas (arquivos loca
 - [Pré-requisitos](#pré-requisitos)
 - [Como Executar Localmente](#como-executar-localmente)
 - [Demos Isoladas por Bloco](#demos-isoladas-por-bloco)
+- [Interface Interativa (Bloco 3)](#interface-interativa-bloco-3)
 - [Geração de Imagens de Teste](#geração-de-imagens-de-teste)
 - [Benchmark e Métricas](#benchmark-e-métricas)
 - [Estrutura de Pastas](#estrutura-de-pastas)
@@ -103,6 +104,78 @@ Cada bloco possui uma página de demonstração independente que funciona sem de
 * **Bloco 3 (Interface Interativa):** `http://localhost:8000/src/ui/demo.html`
 * **Bloco 4 (Entrada de Vídeo/Imagem):** `http://localhost:8000/src/input/demo.html`
 * **Bloco 4 (CPU, Benchmark e Contraste):** `http://localhost:8000/src/metrics/demo.html`
+
+---
+
+## Interface Interativa (Bloco 3)
+
+O Bloco 3 (`src/ui/`) implementa os controles e a apresentação da interface. Ele recebe o elemento raiz, o canvas,
+o store compartilhado e os serviços por injeção; não cria o motor WebGL nem acessa diretamente a webcam.
+
+### API e integração
+
+```js
+import { createUI } from './src/ui/index.js';
+
+const ui = createUI({ root, canvas, store, services });
+
+ui.reportFrame(deltaMs); // alimentar com o tempo do quadro do motor
+ui.extraContainer;       // container para painéis adicionados pela integração
+ui.destroy();            // remover listeners e assinaturas ao desmontar
+```
+
+`root`, `canvas`, `store` e `services` são obrigatórios. O store deve expor `get()`, `set(patch)` e
+`subscribe(callback)`, como `src/shared/store.js`. O canvas precisa estar dentro de um elemento para que os
+divisores possam ser posicionados.
+
+Os serviços injetados são síncronos:
+
+```js
+const services = {
+  listTestImages() {
+    return ['nome-da-imagem.png'];
+  },
+  sampleColors(u, v) {
+    return {
+      original: [220, 38, 38],
+      simulated: [165, 89, 89],
+      corrected: [231, 57, 20],
+    };
+  },
+};
+```
+
+`sampleColors(u, v)` recebe coordenadas normalizadas entre `0` e `1` e pode retornar `null`. Na integração, o
+chamador conecta esses serviços ao gerenciador de fontes e aos filtros; a UI não importa os módulos dos outros
+blocos. `reportFrame(deltaMs)` alimenta o HUD com o tempo de quadro. `extraContainer` pode receber, por exemplo,
+o painel de benchmark do Bloco 4.
+
+### Controles e interações
+
+Os controles atualizam `source`, `imageName`, `imageFile`, `deficiency`, `severity`, `lowVision`, `viewMode`,
+`split`, `resolution`, `backend` e `running` no store. Como o store substitui objetos aninhados por inteiro,
+atualizações de `lowVision` devem preservar os campos que não estão sendo alterados.
+
+- A seleção de fonte, imagem de teste e arquivo atualiza o store; a abertura da webcam e o carregamento de imagens
+  para o motor pertencem à integração.
+- Os divisores da comparação suportam mouse, toque e teclado, e mantêm pelo menos 5% de distância entre si.
+  Com um divisor focado, `←`/`→` movem 1%, `Shift` + seta movem 5%, e `Home`/`End` vão aos limites permitidos.
+- Ao selecionar CPU enquanto a visualização está em `split3`, a UI seleciona `corr` e oculta os divisores; o HUD
+  mostra backend e resolução.
+- Atalhos: `1`/`2`/`3` selecionam protanopia/deuteranopia/tritanopia; `V` alterna a visualização; `P` pausa ou
+  retoma; `S` salva o canvas em PNG; `F` alterna tela cheia. Eles não são acionados enquanto um campo editável ou
+  botão está em foco.
+- O inspetor mostra as cores recebidas de `services.sampleColors(u, v)` e desaparece ao sair do canvas.
+- Deficiência, severidade, modo e resolução são persistidos em `localStorage` sob a chave
+  `assistente-visao-ui-prefs`. Capturas são nomeadas como `print_<deficiencia>_<modo>_<data-hora>.png`.
+
+### Limites da demonstração isolada
+
+A demo do Bloco 3 usa canvas 2D e serviços de `src/ui/mocks.js`, sem depender do motor ou dos shaders. Ela busca as
+imagens de teste em `assets/test-images/` e decodifica arquivos selecionados no navegador para exercitar a
+pré-visualização. As transformações de cor e o desfoque nessa demo são aproximações locais, não substituem os
+filtros do Bloco 2. A opção Webcam não solicita acesso à câmera. O FPS apresentado é baseado nos quadros do
+navegador e não mede o desempenho da GPU ou do caminho CPU. A demo não é ferramenta de avaliação clínica.
 
 ---
 
