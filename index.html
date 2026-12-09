@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Assistente Visual — Daltonismo e Baixa Visão em Tempo Real (GPU)</title>
+  <link rel="stylesheet" href="./src/ui/styles.css" />
+  <style>
+    :root {
+      --bg-app: #0b0e14;
+      --bg-stage: #07090d;
+      --bg-panel: #131822;
+      --bg-card: #1a212e;
+      --border-subtle: #283244;
+      --accent: #10b981;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg-app);
+      color: var(--text-main);
+    }
+
+    /* Grade principal: Palco visual à esquerda | Controles à direita */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 400px;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Palco onde a imagem/webcam é renderizada em tempo real */
+    .viewport-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at center, #141a24 0%, var(--bg-stage) 100%);
+      padding: 20px;
+      overflow: hidden;
+    }
+
+    #glCanvas,
+    #cpuCanvas {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100vh - 40px);
+      width: auto;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      background: #000;
+    }
+
+    #cpuCanvas {
+      display: none;
+    }
+
+    /* Barra lateral rolável com controles compactos */
+    #app-ui {
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      padding: 14px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Barra de rolagem discreta na sidebar */
+    #app-ui::-webkit-scrollbar {
+      width: 6px;
+    }
+    #app-ui::-webkit-scrollbar-thumb {
+      background: #2e3a4e;
+      border-radius: 999px;
+    }
+
+    /* Compactação dos cartões e controles internos do Bloco 3 */
+    #app-ui section,
+    #app-ui fieldset,
+    #app-ui .card,
+    #app-ui > div {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 12px;
+      margin: 0;
+    }
+
+    #app-ui h1, #app-ui h2, #app-ui h3 {
+      margin: 0 0 6px 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    #app-ui p {
+      margin: 0 0 8px 0;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    #app-ui label {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: #cbd5e1;
+      margin-top: 6px;
+    }
+
+    #app-ui select,
+    #app-ui input[type="file"],
+    #app-ui button {
+      font-size: 0.82rem;
+      border-radius: 7px;
+      padding: 7px 10px;
+    }
+
+    /* Tabela de benchmark compacta dentro da sidebar */
+    #app-ui table {
+      display: block;
+      overflow-x: auto;
+      font-size: 0.72rem;
+      white-space: nowrap;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+
+    #app-ui th, #app-ui td {
+      padding: 5px 7px;
+    }
+
+    /* Responsividade para telas menores ou janela dividida */
+    @media (max-width: 980px) {
+      html, body {
+        overflow: auto;
+        height: auto;
+      }
+      .workspace {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+      .viewport-stage {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        max-height: 52vh;
+        padding: 10px;
+      }
+      #glCanvas, #cpuCanvas {
+        max-height: 48vh;
+      }
+      #app-ui {
+        height: auto;
+        overflow: visible;
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="workspace">
+    <section class="viewport-stage">
+      <canvas id="glCanvas" width="1280" height="720"></canvas>
+      <canvas id="cpuCanvas" width="1280" height="720"></canvas>
+    </section>
+
+    <aside id="app-ui"></aside>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

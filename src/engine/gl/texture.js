@@ -1,3 +1,23 @@
+let bitmapCanvas = null;
+let bitmapCtx = null;
+
+function prepareUploadSource(el) {
+  if (typeof ImageBitmap !== 'undefined' && el instanceof ImageBitmap) {
+    if (!bitmapCanvas) {
+      bitmapCanvas = document.createElement('canvas');
+      bitmapCtx = bitmapCanvas.getContext('2d');
+    }
+    if (bitmapCanvas.width !== el.width || bitmapCanvas.height !== el.height) {
+      bitmapCanvas.width = el.width;
+      bitmapCanvas.height = el.height;
+    }
+    bitmapCtx.clearRect(0, 0, el.width, el.height);
+    bitmapCtx.drawImage(el, 0, 0);
+    return bitmapCanvas;
+  }
+  return el;
+}
+
 export function createTexture(gl, width = 1, height = 1) {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -38,10 +58,12 @@ export function uploadSourceTexture(gl, texture, el) {
   const { width, height } = getSourceDimensions(el);
   if (!width || !height) return false;
 
+  const uploadSource = prepareUploadSource(el);
+
   gl.bindTexture(gl.TEXTURE_2D, texture);
   // Flip Y ativo SOMENTE na textura da fonte externa
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, el);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, uploadSource);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.bindTexture(gl.TEXTURE_2D, null);
 
