@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo Isolada — Bloco 1 (Motor WebGL2)</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #121417;
+      color: #f1f3f5;
+      margin: 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      background: #1e2227;
+      padding: 12px;
+      border-radius: 8px;
+      align-items: center;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      font-size: 12px;
+      gap: 4px;
+    }
+    canvas {
+      max-width: 100%;
+      height: auto;
+      border: 1px solid #343a40;
+      background: #000;
+    }
+    .status {
+      font-family: monospace;
+      font-size: 13px;
+      color: #69db7c;
+    }
+  </style>
+</head>
+<body>
+  <div class="status" id="statusBar">Inicializando WebGL2...</div>
+
+  <div class="toolbar">
+    <label>
+      Deficiência
+      <select id="deficiency">
+        <option value="protan">Protanopia</option>
+        <option value="deutan" selected>Deuteranopia</option>
+        <option value="tritan">Tritanopia</option>
+      </select>
+    </label>
+
+    <label>
+      Severidade (<span id="sevVal">1.0</span>)
+      <input type="range" id="severity" min="0" max="1" step="0.05" value="1.0" />
+    </label>
+
+    <label>
+      Modo de Visualização
+      <select id="viewMode">
+        <option value="split3" selected>3 Painéis (Split3)</option>
+        <option value="original">Original</option>
+        <option value="sim">Simulada</option>
+        <option value="corr">Corrigida</option>
+      </select>
+    </label>
+
+    <label>
+      Resolução
+      <select id="resolution">
+        <option value="1280x720" selected>HD (1280x720)</option>
+        <option value="1920x1080">Full HD (1920x1080)</option>
+      </select>
+    </label>
+
+    <label>
+      Divisor A (<span id="splitAVal">0.33</span>)
+      <input type="range" id="splitA" min="0.05" max="0.90" step="0.01" value="0.33" />
+    </label>
+
+    <label>
+      Divisor B (<span id="splitBVal">0.66</span>)
+      <input type="range" id="splitB" min="0.10" max="0.95" step="0.01" value="0.66" />
+    </label>
+
+    <label>
+      Baixa Visão (Blur)
+      <input type="checkbox" id="lowVision" />
+    </label>
+
+    <label>
+      Raio Blur (<span id="radiusVal">1.0</span>)
+      <input type="range" id="radius" min="0.5" max="4.0" step="0.5" value="1.0" />
+    </label>
+
+    <button id="btnSingleFrame" type="button">Testar renderFrame() avulso</button>
+  </div>
+
+  <canvas id="glCanvas" width="1280" height="720"></canvas>
+
+  <script type="module">
+    import { DEFAULT_STATE, SHADER_FILES } from '../shared/constants.js';
+    import { createStore } from '../shared/store.js';
+    import { createEngine, loadShaderSources } from './index.js';
+
+    // Gera uma imagem de teste com orientação clara ("TOPO" em cima) para validar Flip-Y
+    function createTestImageCanvas() {
+      const c = document.createElement('canvas');
+      c.width = 1280;
+      c.height = 720;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 1280, 0);
+      grad.addColorStop(0, '#ff3b30');
+      grad.addColorStop(0.5, '#34c759');
+      grad.addColorStop(1, '#007aff');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1280, 720);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 56px sans-serif';
+      ctx.fillText('TOPO — ORIENTAÇÃO CORRETA (NÃO INVERTIDA)', 60, 90);
+      ctx.fillText('BASE — RODAPÉ DA IMAGEM', 60, 660);
+      return c;
+    }
+
+    const store = createStore(DEFAULT_STATE);
+    const canvas = document.getElementById('glCanvas');
+    const statusBar = document.getElementById('statusBar');
+
+    const shaders = await loadShaderSources('./test-shaders/', SHADER_FILES);
+    const engine = createEngine({ canvas, shaders });
+    engine.setSource(createTestImageCanvas());
+
+    const gpuName = engine.getRendererInfo();
+    let frameCount = 0;
+    let accTime = 0;
+    let currentFps = 0;
+
+    engine.onFrame(dt => {
+      frameCount++;
+      accTime += dt;
+      if (accTime >= 500) {
+        currentFps = Math.round((frameCount * 1000) / accTime);
+        frameCount = 0;
+        accTime = 0;
+        const [w, h] = store.get().resolution;
+        statusBar.textContent = `GPU: ${gpuName} | Resolução: ${w}x${h} | FPS: ${currentFps}`;
+      }
+    });
+
+    // Controles HTML ligados ao store
+    document.getElementById('deficiency').addEventListener('change', e => {
+      store.set({ deficiency: e.target.value });
+    });
+
+    document.getElementById('severity').addEventListener('input', e => {
+      const val = parseFloat(e.target.value);
+      document.getElementById('sevVal').textContent = val.toFixed(2);
+      store.set({ severity: val });
+    });
+
+    document.getElementById('viewMode').addEventListener('change', e => {
+      store.set({ viewMode: e.target.value });
+    });
+
+    document.getElementById('resolution').addEventListener('change', e => {
+      const [w, h] = e.target.value.split('x').map(Number);
+      store.set({ resolution: [w, h] });
+    });
+
+    document.getElementById('splitA').addEventListener('input', e => {
+      const a = parseFloat(e.target.value);
+      const b = Math.max(a + 0.05, store.get().split.b);
+      document.getElementById('splitAVal').textContent = a.toFixed(2);
+      document.getElementById('splitBVal').textContent = b.toFixed(2);
+      document.getElementById('splitB').value = b;
+      store.set({ split: { a, b } });
+    });
+
+    document.getElementById('splitB').addEventListener('input', e => {
+      const b = parseFloat(e.target.value);
+      const a = Math.min(b - 0.05, store.get().split.a);
+      document.getElementById('splitAVal').textContent = a.toFixed(2);
+      document.getElementById('splitBVal').textContent = b.toFixed(2);
+      document.getElementById('splitA').value = a;
+      store.set({ split: { a, b } });
+    });
+
+    document.getElementById('lowVision').addEventListener('change', e => {
+      store.set({ lowVision: { ...store.get().lowVision, enabled: e.target.checked } });
+    });
+
+    document.getElementById('radius').addEventListener('input', e => {
+      const radius = parseFloat(e.target.value);
+      document.getElementById('radiusVal').textContent = radius.toFixed(1);
+      store.set({ lowVision: { ...store.get().lowVision, radius } });
+    });
+
+    document.getElementById('btnSingleFrame').addEventListener('click', () => {
+      engine.stop();
+      engine.renderFrame(store.get());
+      engine.finish();
+      const pixel = engine.readPixel(100, 100);
+      alert(`renderFrame() síncrono executado! Pixel(100,100) RGBA = [${pixel.join(', ')}]`);
+      engine.start(store);
+    });
+
+    engine.start(store);
+  </script>
+</body>
+</html>
