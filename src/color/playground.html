@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<title>Bloco 2 — Playground (Núcleo Matemático e Shaders)</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #15181c; color: #eee; margin: 0; padding: 16px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  p.sub { color: #9aa; margin: 0 0 16px; font-size: 13px; }
+  .layout { display: flex; gap: 16px; flex-wrap: wrap; }
+  canvas { background: #000; border: 1px solid #333; image-rendering: pixelated; }
+  .panel { background: #1e2227; border: 1px solid #333; border-radius: 6px; padding: 12px; min-width: 220px; }
+  label { display: block; margin: 10px 0 4px; font-size: 12px; color: #bbb; }
+  select, input[type=range] { width: 100%; }
+  .row { display: flex; justify-content: space-between; font-size: 11px; color: #888; }
+  #status { white-space: pre-wrap; font-family: monospace; font-size: 12px; color: #9f9; margin-top: 10px; }
+  #status.err { color: #f88; }
+</style>
+</head>
+<body>
+  <h1>Bloco 2 — Playground isolado</h1>
+  <p class="sub">Compila os 6 shaders e desenha a pipeline completa (original → simulate → daltonize → blur opcional → compose) com uma imagem de teste gerada aqui mesmo — sem nenhuma dependência do motor do Bloco 1.</p>
+
+  <div class="layout">
+    <canvas id="glcanvas" width="768" height="432"></canvas>
+
+    <div class="panel">
+      <label>Deficiência</label>
+      <select id="deficiency">
+        <option value="0">Protanopia</option>
+        <option value="1" selected>Deuteranopia</option>
+        <option value="2">Tritanopia</option>
+      </select>
+
+      <label>Severidade: <span id="sevVal">1.00</span></label>
+      <input type="range" id="severity" min="0" max="1" step="0.01" value="1" />
+
+      <label>Modo de visualização</label>
+      <select id="viewMode">
+        <option value="0" selected>Split (3 painéis)</option>
+        <option value="1">Original</option>
+        <option value="2">Simulada</option>
+        <option value="3">Corrigida</option>
+      </select>
+
+      <label><input type="checkbox" id="lowVision" style="width:auto"/> Baixa visão (blur gaussiano)</label>
+
+      <label>Divisor A: <span id="splitAVal">0.33</span></label>
+      <input type="range" id="splitA" min="0.05" max="0.9" step="0.01" value="0.33" />
+      <label>Divisor B: <span id="splitBVal">0.66</span></label>
+      <input type="range" id="splitB" min="0.1" max="0.95" step="0.01" value="0.66" />
+
+      <div id="status">inicializando…</div>
+    </div>
+  </div>
+
+<script type="module">
+import {
+  createGL2, fetchText, createProgram, createFullscreenQuad,
+  createTextureFromSource, createFBO, buildTestImageCanvas,
+} from './glHarness.js';
+
+const statusEl = document.getElementById('status');
+function setStatus(msg, isErr = false) {
+  statusEl.textContent = msg;
+  statusEl.className = isErr ? 'err' : '';
+}
+
+async function main() {
+  const canvas = document.getElementById('glcanvas');
+  const gl = createGL2(canvas);
+
+  const [vert, passthrough, simulate, daltonize, blur, compose] = await Promise.all([
+    fetchText('./shaders/fullscreen.vert'),
+    fetchText('./shaders/passthrough.frag'),
+    fetchText('./shaders/simulate.frag'),
+    fetchText('./shaders/daltonize.frag'),
+    fetchText('./shaders/blur.frag'),
+    fetchText('./shaders/compose.frag'),
+  ]);
+
+  const progSimulate = createProgram(gl, vert, simulate);
+  const progDaltonize = createProgram(gl, vert, daltonize);
+  const progBlur = createProgram(gl, vert, blur);
+  const progCompose = createProgram(gl, vert, compose);
+  void passthrough; // compilado/testado em tests.html; não usado no painel final
+
+  const quad = createFullscreenQuad(gl);
+
+  const testImg = buildTestImageCanvas(768, 432);
+  // UNPACK_FLIP_Y_WEBGL = true só na textura da fonte (canvas 2D tem origem
+  // no topo; a textura/v_uv do quad tem origem embaixo) — ver "armadilhas
+  // comuns" na especificação do Bloco 1.
+  const texOriginal = createTextureFromSource(gl, testImg, { flipY: true });
+
+  const w = canvas.width, h = canvas.height;
+  const fboSim = createFBO(gl, w, h);
+  const fboCorr = createFBO(gl, w, h);
+  const fboBlurA = createFBO(gl, w, h);
+  const fboBlurB = createFBO(gl, w, h);
+
+  function renderToFBO(fbo, program, setup) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.fbo);
+    gl.viewport(0, 0, fbo.w, fbo.h);
+    gl.useProgram(program.program);
+    setup(program);
+    quad.draw();
+  }
+
+  function renderToScreen(program, setup) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(program.program);
+    setup(program);
+    quad.draw();
+  }
+
+  function bindTex(program, name, unit, tex) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(program.uniform(name), unit);
+  }
+
+  const ui = {
+    deficiency: document.getElementById('deficiency'),
+    severity: document.getElementById('severity'),
+    viewMode: document.getElementById('viewMode'),
+    lowVision: document.getElementById('lowVision'),
+    splitA: document.getElementById('splitA'),
+    splitB: document.getElementById('splitB'),
+  };
+  const sevVal = document.getElementById('sevVal');
+  const splitAVal = document.getElementById('splitAVal');
+  const splitBVal = document.getElementById('splitBVal');
+
+  function frame() {
+    const deficiency = parseInt(ui.deficiency.value, 10);
+    const severity = parseFloat(ui.severity.value);
+    const viewMode = parseInt(ui.viewMode.value, 10);
+    const lowVision = ui.lowVision.checked;
+    let splitA = parseFloat(ui.splitA.value);
+    let splitB = parseFloat(ui.splitB.value);
+    if (splitB < splitA + 0.05) splitB = splitA + 0.05;
+    sevVal.textContent = severity.toFixed(2);
+    splitAVal.textContent = splitA.toFixed(2);
+    splitBVal.textContent = splitB.toFixed(2);
+
+    // 1) simulate -> fboSim
+    renderToFBO(fboSim, progSimulate, (p) => {
+      bindTex(p, 'u_tex', 0, texOriginal);
+      gl.uniform1i(p.uniform('u_deficiency'), deficiency);
+      gl.uniform1f(p.uniform('u_severity'), severity);
+    });
+
+    // 2) daltonize -> fboCorr
+    renderToFBO(fboCorr, progDaltonize, (p) => {
+      bindTex(p, 'u_tex', 0, texOriginal);
+      gl.uniform1i(p.uniform('u_deficiency'), deficiency);
+      gl.uniform1f(p.uniform('u_severity'), severity);
+    });
+
+    // 3) blur opcional sobre fboSim (duas passadas: H depois V)
+    let simTexForCompose = fboSim.tex;
+    if (lowVision) {
+      renderToFBO(fboBlurA, progBlur, (p) => {
+        bindTex(p, 'u_tex', 0, fboSim.tex);
+        gl.uniform2f(p.uniform('u_texelSize'), 1 / w, 1 / h);
+        gl.uniform2f(p.uniform('u_direction'), 1, 0);
+        gl.uniform1f(p.uniform('u_radius'), 1.5);
+      });
+      renderToFBO(fboBlurB, progBlur, (p) => {
+        bindTex(p, 'u_tex', 0, fboBlurA.tex);
+        gl.uniform2f(p.uniform('u_texelSize'), 1 / w, 1 / h);
+        gl.uniform2f(p.uniform('u_direction'), 0, 1);
+        gl.uniform1f(p.uniform('u_radius'), 1.5);
+      });
+      simTexForCompose = fboBlurB.tex;
+    }
+
+    // 4) compose -> tela
+    renderToScreen(progCompose, (p) => {
+      bindTex(p, 'u_texOriginal', 0, texOriginal);
+      bindTex(p, 'u_texSim', 1, simTexForCompose);
+      bindTex(p, 'u_texCorr', 2, fboCorr.tex);
+      gl.uniform2f(p.uniform('u_split'), splitA, splitB);
+      gl.uniform1i(p.uniform('u_viewMode'), viewMode);
+      gl.uniform1f(p.uniform('u_dividerWidth'), 0.004);
+    });
+
+    requestAnimationFrame(frame);
+  }
+
+  Object.values(ui).forEach((el) => el.addEventListener('input', () => {}));
+  requestAnimationFrame(frame);
+
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '(sem WEBGL_debug_renderer_info)';
+  setStatus(`OK — 6 shaders compilados e rodando.\nGPU: ${gpu}`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  setStatus(String(err && err.message ? err.message : err), true);
+});
+</script>
+</body>
+</html>
